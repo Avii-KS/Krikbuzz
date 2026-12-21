@@ -1,0 +1,21 @@
+name: Krikbuzz
+on: [push, pull_request]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          npm start &
+          curl --retry 30 --retry-connrefused --retry-delay 2 -f http://127.0.0.1:3010/api/health
+          sleep 4
+          npm run e2e
+      - run: docker build -t krikbuzz .

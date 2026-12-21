@@ -1,0 +1,10 @@
+create table if not exists users(id serial primary key,email text unique,name text,password text,role text default 'fan');
+create table if not exists matches(id text primary key,state jsonb,paused boolean default false,due bigint default 0);
+create table if not exists innings(id int primary key,state jsonb);
+create table if not exists overs(id text primary key,innings_id int,over_no int,runs int,unique(innings_id,over_no));
+create table if not exists balls(match_id text default 'demo',seq int,data jsonb,ai text,primary key(match_id,seq));
+create table if not exists predictions(user_id int references users,over_id text references overs,bucket text,points int,settled_at timestamp,primary key(user_id,over_id));
+create table if not exists chat(id serial primary key,name text,message text);
+create table if not exists outbox(id serial primary key,data jsonb,published boolean default false);
+create index if not exists pending on outbox(id) where published=false;
+create table if not exists jobs(seq int primary key,attempts int default 0,due bigint default 0);
