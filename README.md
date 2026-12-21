@@ -4,6 +4,12 @@
 
 Delhi and Mumbai play repeating simulated T20 matches. In standalone mode the match centre is available at http://127.0.0.1:3010 and /match/demo. Read anonymously or register at /signup. On phones, open Fans for predictions, rankings and chat.
 
+## Replay studio and Fork the Over
+
+Open Replay studio under the scoreboard. Watch the latest wicket or boundary, preview any of the three scenes or use the recent highlight buttons. The animations are stylized illustrations of delivery outcomes. The simulator has no measured ball trajectory. Live effects use only gateway events, skip historical replay and honor reduced-motion preferences. FX can be disabled. Sound starts muted until enabled.
+
+Fork the Over freezes a recent innings snapshot. Choose a legal delivery with an available previous score, then replace it with a dot, single, double, four, six or bowled wicket. The scoring engine replays the remaining known deliveries in that over until the innings ends or the snapshot runs out. A free hit disables the bowled option. The comparison shows runs, wickets and the impact on run rate or chase. Refresh balls takes a new snapshot. Copy comparison writes text to the clipboard without posting it. The experiment never writes to the match, rankings or predictions.
+
 ## Local run
 
 Use Node 24. From this directory run `npm ci`, `npm run build`, then `npm start`. Stop with Ctrl+C. Rebuild after frontend edits. One process owns embedded PostgreSQL in data-live and runs the simulator, API and outbox. Use only one process per embedded data directory. Keep live database files outside cloud sync by setting DATA_DIR to an unsynced directory before first startup. Never commit or share these files.

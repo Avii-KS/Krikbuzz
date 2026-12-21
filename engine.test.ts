@@ -147,3 +147,23 @@ it("transactions, identity, moderation and settlement", async () => {
   delete process.env.GEMINI_API_KEY;
   expect((await http.get(base + "leaderboard")).body[0].picks).toBe(1);
 }, 60000);
+
+import { change, forks } from "./replay";
+it("replays the over without changing the match", () => {
+  const a = play(fresh(), "1"),
+    b = play(a.score, "W"),
+    c = play(b.score, "4"),
+    d = play(c.score, "Wd");
+  const branch = forks([d, c, b, a]).find((f) => f.ball.seq === b.seq)!;
+  const alt = change(branch, "6");
+  expect([alt.runs, alt.wickets, alt.legal]).toEqual([12, 0, 3]);
+  expect([d.score.runs, d.score.wickets]).toEqual([6, 1]);
+});
+it("ends a hypothetical chase on the winning delivery", () => {
+  const a = play(fresh(2, 5), "1"),
+    b = play(a.score, "0"),
+    c = play(b.score, "1");
+  const alt = change(forks([c, b, a])[1], "6");
+  expect(alt.done).toBe(true);
+  expect(alt.seq).toBe(b.seq);
+});

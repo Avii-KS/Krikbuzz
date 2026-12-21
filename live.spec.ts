@@ -59,3 +59,34 @@ test("saved scorecard survives an offline reload", async ({
   await context.setOffline(false);
   await expect(page.locator(".live")).toContainText("LIVE", { timeout: 15000 });
 });
+
+test("studio plays three clips and freezes the alternative score", async ({
+  page,
+}) => {
+  await page.goto(
+    (process.env.TEST_URL || "http://127.0.0.1:3010") + "/match/demo",
+  );
+  await expect(page.locator(".delivery").nth(1)).toBeVisible({
+    timeout: 14000,
+  });
+  await page.getByRole("button", { name: /Replay studio/ }).click();
+  for (const name of ["Bowled", "Four", "Six"]) {
+    await page.getByRole("button", { name: "▷ " + name }).click();
+    await expect(page.locator(".movie canvas")).toHaveAttribute(
+      "aria-label",
+      name + " animated cricket replay",
+    );
+    await expect(page.locator(".movie canvas")).toHaveAttribute("width", "720");
+  }
+  await page
+    .locator(".experiment .swap button:enabled[aria-pressed=false]")
+    .first()
+    .click();
+  const saved = await page.locator(".compare").innerText();
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.waitForTimeout(3000);
+  expect(await page.locator(".compare").innerText()).toBe(saved);
+  expect(
+    await page.evaluate(() => document.body.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+});

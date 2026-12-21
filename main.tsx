@@ -1,3 +1,4 @@
+import Moments, { LiveFilm } from "./Moments";
 import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { create } from "zustand";
@@ -488,7 +489,9 @@ function Match() {
                 Recent　{list.slice(0, 6).reverse().map(badge)}
               </div>
             </div>
+            <LiveFilm ball={list[0]} />
           </div>
+          <Moments feed={list} />
           {path === "/admin" && (
             <article>
               <h2>Simulator · {m?.paused ? "Paused" : "Running"}</h2>

@@ -1,0 +1,226 @@
+.liveFilm {
+  position: absolute;
+  right: 3%;
+  width: min(40%, 240px);
+  top: 16px;
+  border-radius: 14px;
+  overflow: hidden;
+  pointer-events: none;
+  box-shadow: 0 8px 26px #0005;
+  border: 1px solid #ffffff40;
+  animation: arrival 0.18s ease-out;
+}
+@keyframes arrival {
+  from {
+    opacity: 0;
+    transform: scale(0.93);
+  }
+}
+.moments {
+  padding: 0 16px;
+  margin: 0 0 14px;
+  background: linear-gradient(105deg, #1c2840, #111b2a);
+}
+.tools,
+.studio,
+.refresh,
+.swap,
+.compare,
+.tape {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tools {
+  min-height: 60px;
+}
+.tools button,
+.lab button {
+  font-size: 13px;
+}
+.tools .studio {
+  background: none;
+  padding: 9px 0;
+  margin-right: auto;
+  color: var(--lime);
+  text-align: left;
+}
+.studio span {
+  color: white;
+  font-size: 16px;
+}
+.studio em {
+  display: inline;
+  font-size: 12px;
+  color: var(--lime);
+  margin-left: 10px;
+}
+.moments .quiet,
+.swap button,
+.tape button {
+  font-weight: 600;
+  border: 1px solid #364760;
+  background: #122031;
+  color: #cfdbef;
+  padding: 7px 10px;
+}
+.moments [aria-pressed="true"] {
+  color: var(--lime);
+  border-color: #91bf49aa;
+  background: #203530;
+}
+.moments button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.moments button:not(:disabled):hover {
+  border-color: white;
+  color: #fff;
+  filter: none;
+}
+.lab {
+  padding: 10px 0 20px;
+}
+.movie {
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #08142c;
+}
+.movie label {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  text-transform: uppercase;
+  font-size: 10px;
+}
+.movie canvas,
+.liveFilm canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3/2;
+}
+.movie canvas {
+  max-height: 350px;
+  object-fit: contain;
+}
+.swap {
+  margin: 12px 0;
+  flex-wrap: wrap;
+}
+.swap button {
+  flex: 1;
+  white-space: nowrap;
+}
+.tape {
+  overflow: auto;
+  padding-bottom: 8px;
+}
+.tape button {
+  white-space: nowrap;
+  border-radius: 24px;
+}
+.refresh {
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--muted);
+  padding: 8px 0 15px;
+  border-bottom: 1px solid var(--line);
+}
+.experiment h2 {
+  margin: 18px 0 4px;
+}
+.experiment label {
+  display: block;
+  margin: 15px 0 6px;
+}
+.experiment select {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #506481;
+  border-radius: 8px;
+  background: #101a28;
+}
+.compare {
+  align-items: stretch;
+}
+.compare > div {
+  flex: 1;
+  min-width: 0;
+  padding: 12px;
+  background: #0a1321;
+  font-size: 13px;
+  border-radius: 10px;
+}
+.compare > div + div {
+  background: #25382e;
+  color: #dcffb5;
+}
+.compare strong {
+  display: block;
+  font-size: 30px;
+}
+@media (max-width: 800px) {
+  .liveFilm {
+    width: min(34%, 126px);
+    top: 46px;
+    right: 2%;
+  }
+  .studio em {
+    display: block;
+    margin: 0;
+  }
+  .tools {
+    gap: 4px;
+  }
+  .tools .studio {
+    gap: 4px;
+  }
+  .tools .studio span {
+    font-size: 13px;
+  }
+  .tools .quiet {
+    font-size: 11px;
+    padding: 7px 5px;
+  }
+  .moments {
+    padding: 0 8px;
+  }
+  .tools svg {
+    width: 20px;
+  }
+  .swap {
+    gap: 6px;
+  }
+  .swap button {
+    padding: 7px;
+  }
+  .hero .score em {
+    font-size: 14px;
+  }
+  .hero .score em span {
+    display: none;
+  }
+}
+@media (max-width: 370px) {
+  .liveFilm {
+    top: 43px;
+    width: 34%;
+  }
+  .hero .score {
+    font-size: 38px;
+  }
+  .hero h3 {
+    font-size: 17px;
+  }
+  .hero .score em {
+    font-size: 13px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .liveFilm {
+    animation: none;
+  }
+}

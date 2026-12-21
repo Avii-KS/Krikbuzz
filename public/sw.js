@@ -1,4 +1,4 @@
-const bucket = "krikbuzz-shell-1";
+const bucket = "krikbuzz-shell-3";
 self.addEventListener("install", (event) =>
   event.waitUntil(
     (async () => {
@@ -33,7 +33,11 @@ self.addEventListener("fetch", (event) => {
   )
     return;
   if (r.mode === "navigate")
-    event.respondWith(fetch(r).catch(() => caches.match("/index.html")));
+    event.respondWith(
+      fetch(r).catch(() =>
+        caches.open(bucket).then((cache) => cache.match("/index.html")),
+      ),
+    );
   else if (
     u.pathname.startsWith("/assets/") ||
     ["/stadium.svg", "/ball.svg", "/manifest.webmanifest"].includes(u.pathname)
