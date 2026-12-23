@@ -134,7 +134,7 @@ function connect() {
       if (current !== generation) return;
       const wsOrigin = import.meta.env.VITE_WS_URL ||
         (apiOrigin ? apiOrigin.replace(/^http/, "ws") :
-          (location.protocol === "https:" ? "wss" : "ws") + "//" + location.host);
+          (location.protocol === "https:" ? "wss:" : "ws:") + "//" + location.host);
       const socket = new WebSocket(
         wsOrigin.replace(/\/$/, "") +
           "/ws?matchId=demo&since=" +
