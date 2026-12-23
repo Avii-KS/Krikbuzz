@@ -106,11 +106,20 @@ window.addEventListener("storage", (e) => {
   if (e.key === "user" || e.key === null) location.reload();
 });
 function connect() {
-  let ws: WebSocket,
+  let ws: WebSocket | undefined,
     delay = 500,
-    cursor = 0;
+    cursor = 0,
+    retryTimer: ReturnType<typeof setTimeout> | undefined,
+    opening = false;
   const set = useLive.setState;
   async function open() {
+    if (
+      opening ||
+      ws?.readyState === WebSocket.CONNECTING ||
+      ws?.readyState === WebSocket.OPEN
+    )
+      return;
+    opening = true;
     try {
       if (!cursor) {
         const [m] = await api("/api/matches");
@@ -122,32 +131,34 @@ function connect() {
       const wsOrigin = import.meta.env.VITE_WS_URL ||
         (apiOrigin ? apiOrigin.replace(/^http/, "ws") :
           (location.protocol === "https:" ? "wss" : "ws") + "//" + location.host);
-      ws = new WebSocket(
+      const socket = new WebSocket(
         wsOrigin.replace(/\/$/, "") +
           "/ws?matchId=demo&since=" +
           cursor,
       );
-      ws.onopen = () => {
+      ws = socket;
+      socket.onopen = () => {
+        opening = false;
         delay = 500;
         set({ online: true });
         client.invalidateQueries();
       };
-      ws.onmessage = (ev) => {
+      socket.onmessage = (ev) => {
         let e;
         try {
           e = JSON.parse(ev.data);
         } catch {
-          ws.close();
+          socket.close();
           return;
         }
         if (e.type === "ball") {
           if (!Number.isInteger(e.seq) || e.score?.seq !== e.seq) {
-            ws.close();
+            socket.close();
             return;
           }
           if (e.seq <= cursor) return;
           if (e.seq !== cursor + 1) {
-            ws.close();
+            socket.close();
             return;
           }
           cursor = e.seq;
@@ -188,16 +199,31 @@ function connect() {
         else if (e.type === "leaderboard_update")
           client.invalidateQueries({ queryKey: ["rank"] });
       };
-      ws.onclose = retry;
+      socket.onclose = () => {
+        opening = false;
+        if (ws === socket) ws = undefined;
+        retry();
+      };
+      socket.onerror = () => socket.close();
     } catch {
+      opening = false;
       retry();
     }
   }
   function retry() {
     set({ online: false });
-    setTimeout(open, delay + Math.random() * 400);
+    if (!navigator.onLine) return;
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(open, delay + Math.random() * 400);
     delay = Math.min(10000, delay * 2);
   }
+  window.addEventListener("online", () => {
+    clearTimeout(retryTimer);
+    delay = 500;
+    opening = false;
+    if (ws && ws.readyState !== WebSocket.CLOSED) ws.close();
+    else void open();
+  });
   void open();
 }
 const overs = (n: number) => Math.floor(n / 6) + "." + (n % 6);
