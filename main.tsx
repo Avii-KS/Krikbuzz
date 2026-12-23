@@ -138,6 +138,10 @@ function connect() {
       );
       ws = socket;
       socket.onopen = () => {
+        if (ws !== socket) {
+          socket.close();
+          return;
+        }
         opening = false;
         delay = 500;
         set({ online: true });
@@ -200,8 +204,9 @@ function connect() {
           client.invalidateQueries({ queryKey: ["rank"] });
       };
       socket.onclose = () => {
+        if (ws !== socket) return;
+        ws = undefined;
         opening = false;
-        if (ws === socket) ws = undefined;
         retry();
       };
       socket.onerror = () => socket.close();
@@ -220,9 +225,9 @@ function connect() {
   window.addEventListener("online", () => {
     clearTimeout(retryTimer);
     delay = 500;
-    opening = false;
-    if (ws && ws.readyState !== WebSocket.CLOSED) ws.close();
-    else void open();
+    if (opening) return;
+    if (ws?.readyState === WebSocket.CONNECTING) ws.close();
+    else if (!ws || ws.readyState === WebSocket.CLOSED) void open();
   });
   void open();
 }
