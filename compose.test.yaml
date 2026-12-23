@@ -1,0 +1,6 @@
+# Only used by pilot-test.mjs, with a unique project name and random loopback ports.
+services:
+  api:
+    ports: !override ["127.0.0.1::3010"]
+  api2:
+    ports: !override ["127.0.0.1::3010"]

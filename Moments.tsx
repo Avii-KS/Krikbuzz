@@ -103,9 +103,10 @@ function Experiment({ options }: { options: Fork[] }) {
         Fork the Over <small>WHAT IF?</small>
       </h2>
       <p>
-        Change one ball. Keep the next {f.rest.length}{" "}
-        {f.rest.length === 1 ? "delivery" : "deliveries"} in this over as
-        played. Your experiment stays private.
+        {f.rest.length
+          ? "Replace one ball and replay the remaining deliveries in this over."
+          : "Choose a different result for this delivery."}{" "}
+        The live score stays unchanged.
       </p>
       <label htmlFor="forkPick">Choose a turning point</label>
       <select
@@ -203,6 +204,7 @@ export default function Moments({ feed }: { feed: Delivery[] }) {
       <div className="tools">
         <button
           aria-expanded={open}
+          aria-controls={open ? "studio-panel" : undefined}
           onClick={() => {
             if (!open) load();
             toggle(!open);
@@ -253,10 +255,10 @@ export default function Moments({ feed }: { feed: Delivery[] }) {
         )}
       </div>
       {open && (
-        <div className="lab">
+        <div className="lab" id="studio-panel">
           <div className="movie">
             <Film key={clip.id} code={clip.code} muted={!sound} />
-            <label>{clip.title}</label>
+            <label aria-live="polite">{clip.title}</label>
           </div>
           <div className="swap">
             {["W", "4", "6"].map((code) => (
@@ -275,7 +277,7 @@ export default function Moments({ feed }: { feed: Delivery[] }) {
               </button>
             ))}
           </div>
-          <div className="tape">
+          <div className="tape" aria-label="Recent highlights">
             {frozen
               .filter((b) => special(b.code))
               .slice(0, 8)

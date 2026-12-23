@@ -14,7 +14,6 @@ export function start(send: (data: any) => void) {
     void step();
   }
   let leader: import("pg").PoolClient | undefined;
-  if (pool) pool.on("error", (e) => console.error(e.message));
   let last = 0;
   loop(async () => {
     if (pool && !leader) {

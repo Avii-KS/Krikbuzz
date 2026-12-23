@@ -6,8 +6,16 @@ import { createClient } from "redis";
 import { fresh, play, draw, points, windowFor, type State } from "./engine";
 export const env = process.env;
 export const pool = env.DATABASE_URL
-  ? new pg.Pool({ connectionString: env.DATABASE_URL })
+  ? new pg.Pool({
+      connectionString: env.DATABASE_URL,
+      connectionTimeoutMillis: 5000,
+      keepAlive: true,
+      statement_timeout: 15000,
+    })
   : null;
+pool?.on("error", (err) =>
+  console.error("Idle database connection failed", err.name),
+);
 const local = pool ? null : new PGlite(env.DATA_DIR || "./data-live");
 export const redis = env.REDIS_URL
   ? createClient({ url: env.REDIS_URL, disableOfflineQueue: true }).on(
@@ -39,29 +47,36 @@ export async function tx<T>(f: (run: Q) => Promise<T>): Promise<T> {
     await c.query("commit");
     return out;
   } catch (e) {
-    await c.query("rollback");
+    try {
+      await c.query("rollback");
+    } catch {
+      /* connection already closed */
+    }
     throw e;
   } finally {
     c.release();
   }
 }
-await tx(async (run) => {
-  if (pool) await run("select pg_advisory_xact_lock(207)");
-  for (const sql of readFileSync("schema.sql", "utf8").split(";"))
-    if (sql.trim()) await run(sql);
-  await run("create table if not exists migrations(version text primary key)");
-  if (
-    !(await run("select version from migrations where version='001'")).length
-  ) {
-    for (const sql of readFileSync("migrations/001.sql", "utf8").split(";"))
+if (!pool || env.SCHEMA_READY !== "1")
+  await tx(async (run) => {
+    if (pool) await run("select pg_advisory_xact_lock(207)");
+    for (const sql of readFileSync("schema.sql", "utf8").split(";"))
       if (sql.trim()) await run(sql);
-    await run("insert into migrations values('001')");
-  }
-  await run(
-    "insert into matches(id,state) values('demo',$1) on conflict do nothing",
-    JSON.stringify(fresh()),
-  );
-});
+    await run(
+      "create table if not exists migrations(version text primary key)",
+    );
+    if (
+      !(await run("select version from migrations where version='001'")).length
+    ) {
+      for (const sql of readFileSync("migrations/001.sql", "utf8").split(";"))
+        if (sql.trim()) await run(sql);
+      await run("insert into migrations values('001')");
+    }
+    await run(
+      "insert into matches(id,state) values('demo',$1) on conflict do nothing",
+      JSON.stringify(fresh()),
+    );
+  });
 export async function emit(run: Q, data: any) {
   await run("insert into outbox(data) values($1)", JSON.stringify(data));
 }
@@ -132,7 +147,8 @@ export async function tick(action = "auto") {
         highlights: lines,
       });
     }
-    await run("insert into jobs(seq) values($1)", b.seq);
+    if (env.GEMINI_API_KEY)
+      await run("insert into jobs(seq) values($1)", b.seq);
     if (b.end || next.done) {
       await settle(run, key, b.overRuns);
       if (next.done)
@@ -153,14 +169,11 @@ export async function tick(action = "auto") {
 }
 
 export async function settle(run: Q, key: string, runs: number) {
-  for (const p of await run(
-    "select * from predictions where over_id=$1 and points is null",
+  await run(
+    "update predictions set points=case bucket when '0-5' then $2::int when '6-10' then $3::int when '11+' then $4::int else 0 end,settled_at=now() where over_id=$1 and points is null",
     key,
-  ))
-    await run(
-      "update predictions set points=$1,settled_at=now() where user_id=$2 and over_id=$3 and points is null",
-      points(p.bucket, runs),
-      p.user_id,
-      key,
-    );
+    points("0-5", runs),
+    points("6-10", runs),
+    points("11+", runs),
+  );
 }

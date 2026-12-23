@@ -26,21 +26,54 @@ function remember(state: State) {
 const client = new QueryClient(),
   path = location.pathname,
   base = "/api/matches/demo/",
-  user = JSON.parse(localStorage.user || "null");
+  user = readSession();
+
+function readSession() {
+  try {
+    const data = JSON.parse(localStorage.user || "null");
+    if (data && typeof data.token === "string") {
+      const body = JSON.parse(
+        atob(data.token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")),
+      );
+      if (body.exp * 1000 > Date.now()) return data;
+    }
+  } catch {}
+  return null;
+}
+
+function loginFromFans() {
+  sessionStorage.returnTab = "Fans";
+}
 async function api(url: string, data?: any) {
   const r = await fetch(url.startsWith("/") ? url : base + url, {
     method: data ? "POST" : "GET",
     headers: {
       "Content-Type": "application/json",
-      Authorization: "Bearer " + user?.token,
+      ...(user && data && !url.startsWith("/api/auth/")
+        ? { Authorization: "Bearer " + user.token }
+        : {}),
     },
     body: data ? JSON.stringify(data) : undefined,
+  }).catch(() => {
+    throw Error("Connection lost. Please try again.");
   });
-  const body = await r.json();
-  if (!r.ok) throw Error(body.error);
+  const body = await r.json().catch(() => {
+    throw Error("The site is temporarily unavailable. Try again shortly.");
+  });
+  if (!r.ok) {
+    if (r.status === 401 && user && !url.startsWith("/api/auth/")) {
+      localStorage.removeItem("user");
+      loginFromFans();
+      location.href = "/login";
+    }
+    throw Error(body.error || "Please try again.");
+  }
   return body;
 }
 const useLive = create(() => ({ feed: [] as any[], online: false }));
+window.addEventListener("storage", (e) => {
+  if (e.key === "user" || e.key === null) location.reload();
+});
 function connect() {
   let ws: WebSocket,
     delay = 500,
@@ -111,15 +144,14 @@ function connect() {
               b.seq === e.seq ? { ...b, ai: e.text } : b,
             ),
           }));
-        else if (
-          [
-            "leaderboard_update",
-            "chat",
-            "innings_summary",
-            "match_reset",
-          ].includes(e.type)
-        )
-          client.invalidateQueries();
+        else if (e.type === "match_reset")
+          client.invalidateQueries({ queryKey: ["match"] });
+        else if (e.type === "innings_summary")
+          client.invalidateQueries({ queryKey: ["summary"] });
+        else if (e.type === "chat")
+          client.invalidateQueries({ queryKey: ["chat"] });
+        else if (e.type === "leaderboard_update")
+          client.invalidateQueries({ queryKey: ["rank"] });
       };
       ws.onclose = retry;
     } catch {
@@ -148,11 +180,18 @@ function Form({ mode }: { mode: string }) {
             ? "Ask"
             : "Send";
   if (mode === "chat" && !user)
-    return <a href="/login">Sign in to join the chat →</a>;
+    return (
+      <a className="join" href="/login" onClick={loginFromFans}>
+        Sign in to join the chat →
+      </a>
+    );
   return (
     <form
+      className={mode + "-form"}
+      aria-busy={busy}
       onSubmit={async (ev) => {
         ev.preventDefault();
+        if (busy) return;
         const form = ev.currentTarget;
         lock(true);
         set("");
@@ -166,10 +205,16 @@ function Form({ mode }: { mode: string }) {
               ...data.user,
               token: data.token,
             });
-            location.href = "/match/demo";
+            const fans = sessionStorage.returnTab === "Fans";
+            sessionStorage.removeItem("returnTab");
+            location.href = "/match/demo" + (fans ? "#fans" : "");
           } else {
             form.reset();
             if (data.answer) set(data.answer);
+            if (mode === "chat") {
+              set("Sent");
+              client.invalidateQueries({ queryKey: ["chat"] });
+            }
           }
         } catch (e: any) {
           set(e.message);
@@ -185,6 +230,7 @@ function Form({ mode }: { mode: string }) {
               required
               aria-label="Display name"
               name="name"
+              autoComplete="nickname"
               placeholder="Display name"
               minLength={2}
               maxLength={32}
@@ -194,6 +240,7 @@ function Form({ mode }: { mode: string }) {
             aria-label="Email"
             required
             name="email"
+            autoComplete="email"
             type="email"
             placeholder="Email"
           />
@@ -202,6 +249,9 @@ function Form({ mode }: { mode: string }) {
             type="password"
             aria-label="Password"
             name="password"
+            autoComplete={
+              mode === "login" ? "current-password" : "new-password"
+            }
             minLength={8}
             placeholder="Password (8+ characters)"
           />
@@ -210,6 +260,7 @@ function Form({ mode }: { mode: string }) {
         <input
           required
           aria-label={mode}
+          readOnly={busy}
           name={mode === "ask" ? "question" : "text"}
           maxLength={240}
           placeholder={
@@ -246,7 +297,39 @@ function Form({ mode }: { mode: string }) {
           </button>
         )}
       <button disabled={busy}>{busy ? "…" : label}</button>
-      <p role="status">{status}</p>
+      <p role="status">
+        {busy
+          ? mode === "chat"
+            ? "Checking message…"
+            : mode === "ask"
+              ? "Checking the scorecard…"
+              : "Please wait…"
+          : status}
+      </p>
+      {mode === "ask" && (
+        <div className="prompts" aria-label="Suggested questions">
+          {[
+            "Who is the top scorer?",
+            "What happened last ball?",
+            "How many boundaries?",
+          ].map((question) => (
+            <button
+              key={question}
+              type="button"
+              disabled={busy}
+              onClick={(e) => {
+                const form = e.currentTarget.form!;
+                (
+                  form.elements.namedItem("question") as HTMLInputElement
+                ).value = question;
+                form.requestSubmit();
+              }}
+            >
+              {question}
+            </button>
+          ))}
+        </div>
+      )}
     </form>
   );
 }
@@ -277,9 +360,13 @@ function Ranking() {
       {data
         .slice(0, path.startsWith("/leader") ? 50 : 5)
         .map((r: any, i: number) => (
-          <div className="row" key={i}>
+          <div
+            className={"row rank " + (user?.id === r.userId ? "mine" : "")}
+            key={r.userId ?? i}
+          >
             <span>
-              {i + 1}.　{r.name}
+              <strong className="place">{i + 1}</strong>
+              {r.name} {user?.id === r.userId && <b>(you)</b>}
             </span>
             <strong>{r.points} pts</strong>
           </div>
@@ -301,7 +388,12 @@ function Chat() {
     <article>
       <h2>Fan chat</h2>
       <Form mode="chat" />
-      <section aria-live="polite">
+      <section
+        aria-label="Recent messages"
+        className="messages"
+        aria-live="polite"
+        tabIndex={0}
+      >
         {isLoading ? (
           <p>Loading chat…</p>
         ) : isError ? (
@@ -321,6 +413,7 @@ function Chat() {
 function Predict({ id }: { id: string | null }) {
   const key = user?.id + "@" + id,
     [pick, set] = useState(localStorage[key]),
+    [submitting, saving] = useState(false),
     [error, show] = useState("");
   return (
     <article>
@@ -335,19 +428,25 @@ function Predict({ id }: { id: string | null }) {
               <button
                 key={bucket}
                 className={pick === bucket ? "active" : ""}
-                disabled={!!pick}
+                disabled={!!pick || submitting}
+                aria-pressed={pick === bucket}
                 onClick={async () => {
                   if (!user) {
+                    loginFromFans();
                     location.href = "/login";
                     return;
                   }
                   try {
+                    saving(true);
+                    show("");
                     const [innings, over] = id.split("-").map(Number);
                     await api("predictions", { bucket, innings, over });
                     localStorage[key] = bucket;
                     set(bucket);
                   } catch (e: any) {
                     show(e.message);
+                  } finally {
+                    saving(false);
                   }
                 }}
               >
@@ -356,12 +455,14 @@ function Predict({ id }: { id: string | null }) {
             ))}
           </div>
           <p role="status">
-            {error ||
-              (pick
-                ? "Prediction saved"
-                : user
-                  ? "Exact +10 · Adjacent +3"
-                  : "Sign in to make a pick")}
+            {submitting
+              ? "Saving prediction…"
+              : error ||
+                (pick
+                  ? "Prediction saved · " + pick + " runs"
+                  : user
+                    ? "Exact +10 · Adjacent +3"
+                    : "Sign in to make a pick")}
           </p>
         </>
       ) : (
@@ -401,9 +502,30 @@ function Card({ s }: { s: State }) {
     </article>
   );
 }
+function deliveryLabel(code: string) {
+  return (
+    (
+      {
+        W: "Wicket",
+        Wd: "Wide",
+        Nb: "No ball",
+        Lb: "Leg bye",
+        B: "Bye",
+        0: "Dot ball",
+        1: "One run",
+      } as Record<string, string>
+    )[code] || code + " runs"
+  );
+}
 function badge(b: any) {
   return (
-    <i key={b.seq} data-code={b.code}>
+    <i
+      key={b.seq}
+      data-code={b.code}
+      role="img"
+      aria-label={deliveryLabel(b.code)}
+      title={deliveryLabel(b.code)}
+    >
       {b.code === "0" ? "•" : b.code}
     </i>
   );
@@ -414,9 +536,20 @@ function Match() {
     queryFn: () => api("summary"),
     refetchInterval: 15000,
   });
+  const [connected, connectivity] = useState(navigator.onLine);
+  useEffect(() => {
+    const sync = () => connectivity(navigator.onLine);
+    window.addEventListener("online", sync);
+    window.addEventListener("offline", sync);
+    return () => {
+      window.removeEventListener("online", sync);
+      window.removeEventListener("offline", sync);
+    };
+  }, []);
+  const [notificationState, notice] = useState("");
   const [alerts, setAlerts] = useState(localStorage.wicketAlerts === "yes");
   const { feed, online } = useLive(),
-    [tab, set] = useState("Commentary"),
+    [tab, set] = useState(location.hash === "#fans" ? "Fans" : "Commentary"),
     [err, show] = useState("");
   const { data, isError } = useQuery({
     queryKey: ["match"],
@@ -445,8 +578,12 @@ function Match() {
         <h1>
           Delhi <span>vs</span> Mumbai
         </h1>
-        <small className="live" role="status">
-          {!navigator.onLine
+        <small
+          className="live"
+          data-active={connected && online && !m?.paused}
+          role="status"
+        >
+          {!connected
             ? "OFFLINE · SAVED"
             : online
               ? m?.paused
@@ -461,32 +598,62 @@ function Match() {
         <main>
           <div className="hero">
             <div className="sky" />
-            <div className="relative">
-              <label>
-                T20　 /　 {team ? "2ND" : "1ST"} INNINGS　 /　 SIMULATED
-              </label>
+            <div className="relative scoreboard">
+              <div className="format">
+                <span>T20</span>
+                <span>{team ? "2ND" : "1ST"} INNINGS</span>
+                <span>SIMULATED</span>
+              </div>
               <h3>
-                {names[team]} <span>batting</span>
+                <svg
+                  viewBox="0 0 18 18"
+                  aria-hidden="true"
+                  width="18"
+                  height="18"
+                >
+                  <path
+                    fill={team ? "#b7a2ff" : "#55d8cf"}
+                    d="M9 1 17 4 16 12 9 17 2 12 1 4Z"
+                  />
+                  <path d="m4 5 5 3 5-3v3l-5 3-5-3Z" fill="#122039" />
+                </svg>
+                {names[team]}{" "}
+                <span>{s.done ? "innings complete" : "batting"}</span>
               </h3>
               <div className="score" aria-live="polite" aria-atomic="true">
-                {s.runs}/{s.wickets}{" "}
+                <strong>
+                  {s.runs}/{s.wickets}
+                </strong>
                 <em>
-                  {overs(s.legal)} <span>/ 20 ov</span>
+                  {overs(s.legal)} <span>/ 20</span> ov
                 </em>
               </div>
-              <div>
-                CRR　
+              <div className="rate">
+                <abbr title="Current run rate">CRR</abbr>
                 <b>{s.legal ? ((s.runs * 6) / s.legal).toFixed(2) : "0.00"}</b>
-                　{" "}
-                {s.result ||
-                  (s.target
-                    ? "Need " + (s.target - s.runs) + " from " + (120 - s.legal)
-                    : s.free
-                      ? "Free hit"
-                      : "")}
+                {s.result ? (
+                  <strong>{s.result}</strong>
+                ) : s.target ? (
+                  <strong>
+                    Need {s.target - s.runs} off {120 - s.legal}
+                  </strong>
+                ) : (
+                  <strong>Extras {s.extras}</strong>
+                )}
+                {s.free && !s.done && <b>Free hit</b>}
               </div>
-              <div className="recent">
-                Recent　{list.slice(0, 6).reverse().map(badge)}
+              <progress
+                aria-label="Innings progress"
+                max={120}
+                value={s.legal}
+              />
+              <div className="recent" aria-label="Recent deliveries">
+                Recent {list.slice(0, 6).reverse().map(badge)}
+                {!list.length && (
+                  <span>
+                    {connected ? "Waiting for a ball…" : "Saved scorecard"}
+                  </span>
+                )}
               </div>
             </div>
             <LiveFilm ball={list[0]} />
@@ -510,15 +677,28 @@ function Match() {
               {err}
             </article>
           )}
-          <details hidden={!summary.data}>
+          <details className="highlights" hidden={!summary.data}>
             <summary>Latest innings highlights</summary>
             {summary.data?.highlights.map((line: string) => (
               <p key={line}>{line}</p>
             ))}
           </details>
-          <nav>
+          <nav aria-label="Match views">
             {["Commentary", "Scorecard", "Ask", "Fans"].map((t) => (
-              <button key={t} aria-pressed={tab === t} onClick={() => set(t)}>
+              <button
+                key={t}
+                aria-pressed={tab === t}
+                onClick={() => {
+                  set(t);
+                  history.replaceState(
+                    null,
+                    "",
+                    location.pathname +
+                      location.search +
+                      (t === "Fans" ? "#fans" : ""),
+                  );
+                }}
+              >
                 {t}
               </button>
             ))}
@@ -528,6 +708,7 @@ function Match() {
           ) : tab === "Ask" ? (
             <article>
               <h2>Ask the match</h2>
+              <p>Ask about this innings. Answers use the saved scorecard.</p>
               <Form mode="ask" />
             </article>
           ) : tab === "Fans" ? (
@@ -539,11 +720,22 @@ function Match() {
                 <button
                   aria-pressed={alerts}
                   onClick={async () => {
-                    const active =
-                      !alerts &&
-                      (await Notification.requestPermission()) === "granted";
-                    localStorage.wicketAlerts = active ? "yes" : "no";
-                    setAlerts(active);
+                    try {
+                      const active =
+                        !alerts &&
+                        (await Notification.requestPermission()) === "granted";
+                      localStorage.wicketAlerts = active ? "yes" : "no";
+                      setAlerts(active);
+                      notice(
+                        alerts
+                          ? "Alerts off"
+                          : active
+                            ? "Alerts enabled while this page is open."
+                            : "Allow notifications in the browser to enable alerts.",
+                      );
+                    } catch {
+                      notice("Notifications are unavailable in this browser.");
+                    }
                   }}
                 >
                   {alerts
@@ -551,9 +743,10 @@ function Match() {
                     : "Enable wicket alerts while open"}
                 </button>
               )}
+              <p role="status">{notificationState}</p>
             </>
           ) : (
-            <article className="feed">
+            <article className="feed" aria-label="Ball by ball commentary">
               {!list.length && <p>Waiting for the first delivery…</p>}
               {list.map((b) => (
                 <div className="delivery" key={b.seq}>
@@ -590,10 +783,14 @@ function App() {
   const auth = path === "/signup" || path === "/login";
   return (
     <>
+      <a className="skip" href="#content">
+        Skip to content
+      </a>
       <header>
         <div>
           <a className="logo" href="/">
-            ◒ Krikbuzz <b>LIVE</b>
+            <img src="/ball.svg" alt="" width="28" height="28" /> Krikbuzz{" "}
+            <b>LIVE</b>
           </a>
           <a href="/match/demo">Match centre</a>
           <a href="/leaderboard/demo">Leaderboard</a>
@@ -614,13 +811,21 @@ function App() {
           )}
         </div>
       </header>
-      <div className="wrap">
+      <div className="wrap" tabIndex={-1} id="content">
         {auth ? (
           <article className="auth">
             <h1>{path === "/login" ? "Welcome back" : "Join Krikbuzz"}</h1>
             <Form mode={path.slice(1)} />
             <a href={path === "/login" ? "/signup" : "/login"}>
               {path === "/login" ? "Create an account" : "Sign in"}
+            </a>
+          </article>
+        ) : path === "/admin" && user?.role !== "admin" ? (
+          <article className="auth">
+            <h1>Administrator access required</h1>
+            <p>Only administrators can change the simulator.</p>
+            <a href={user ? "/match/demo" : "/login"}>
+              {user ? "Return to match" : "Sign in"}
             </a>
           </article>
         ) : path.startsWith("/leader") ? (
@@ -632,7 +837,11 @@ function App() {
     </>
   );
 }
-if (!["/login", "/signup", "/leaderboard/demo"].includes(path)) connect();
+if (
+  !["/login", "/signup", "/leaderboard/demo"].includes(path) &&
+  (path !== "/admin" || user?.role === "admin")
+)
+  connect();
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={client}>
     <App />

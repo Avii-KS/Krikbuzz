@@ -1,21 +1,50 @@
 name: Krikbuzz
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm audit --audit-level=high
       - run: npm run build
       - run: npm test
       - run: npx playwright install --with-deps chromium
-      - run: |
-          npm start &
-          curl --retry 30 --retry-connrefused --retry-delay 2 -f http://127.0.0.1:3010/api/health
-          sleep 4
-          npm run e2e
-      - run: docker build -t krikbuzz .
+      - name: Create ephemeral credentials
+        run: |
+          echo "APP_DB_PASSWORD=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+      - name: Deploy release image to disposable runner
+        run: |
+          docker compose config --quiet
+          docker compose build api
+          docker compose up -d --no-build --wait --wait-timeout 120
+          npm run check:docker
+      - run: npm run evaluate
+      - run: node audit-history.mjs
+      - run: npm run e2e
+        env:
+          TEST_URL: http://127.0.0.1:3020
+      - run: npm run sessions
+      - run: node pilot-test.mjs
+      - run: node recovery.mjs
+      - name: Check recovery
+        run: |
+          docker compose up -d --no-build --wait --wait-timeout 90
+          npm run check:docker
+      - name: Report deployment status
+        if: always()
+        run: docker compose ps -a
+      - name: Stop disposable stack
+        if: always()
+        run: docker compose down

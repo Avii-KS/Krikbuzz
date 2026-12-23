@@ -1,4 +1,4 @@
-const bucket = "krikbuzz-shell-3";
+const bucket = "krikbuzz-shell-4";
 self.addEventListener("install", (event) =>
   event.waitUntil(
     (async () => {
@@ -21,7 +21,14 @@ self.addEventListener("install", (event) =>
   ),
 );
 self.addEventListener("activate", (event) =>
-  event.waitUntil(self.clients.claim()),
+  event.waitUntil(
+    (async () => {
+      for (const key of await caches.keys())
+        if (key.startsWith("krikbuzz-shell-") && key !== bucket)
+          await caches.delete(key);
+      await self.clients.claim();
+    })(),
+  ),
 );
 self.addEventListener("fetch", (event) => {
   const r = event.request,

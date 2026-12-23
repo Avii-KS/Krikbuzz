@@ -164,7 +164,7 @@
 }
 @media (max-width: 800px) {
   .liveFilm {
-    width: min(34%, 126px);
+    width: min(34%, 110px);
     top: 46px;
     right: 2%;
   }
@@ -222,5 +222,34 @@
 @media (prefers-reduced-motion: reduce) {
   .liveFilm {
     animation: none;
+  }
+}
+
+@media (max-width: 500px) {
+  .experiment .swap {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .moments .compare > div {
+    font-size: 12px;
+  }
+  .moments .compare strong {
+    font-size: 26px;
+  }
+  .experiment select {
+    font-size: 16px;
+  }
+  .moments .tools .studio span {
+    font-size: 13px;
+  }
+}
+@media (min-width: 801px) and (max-width: 950px) {
+  .tools .studio em {
+    display: block;
+    margin-left: 0;
+  }
+  .liveFilm {
+    width: 155px;
+    top: 36px;
   }
 }

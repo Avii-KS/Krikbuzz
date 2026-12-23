@@ -7,3 +7,9 @@ test-results
 *.log
 
 *.dump
+
+*.mjs
+*.md
+*.ps1
+.github
+release-artifacts

@@ -3,7 +3,8 @@ import { ask } from "./stats";
 import express from "express";
 import jwt from "jsonwebtoken";
 import argon from "argon2";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { WebSocketServer, WebSocket } from "ws";
 import { z } from "zod";
 import { q, tx, tick, ranks, emit, env, redis, dbStats } from "./db";
@@ -14,6 +15,7 @@ const secret = env.JWT_SECRET || randomUUID();
 if (env.DATABASE_URL && (!env.JWT_SECRET || secret.length < 32))
   throw Error("Set JWT_SECRET");
 export const app = express();
+app.disable("x-powered-by");
 const metrics = {
   apiErrors: 0,
   unauthorized: 0,
@@ -22,6 +24,14 @@ const metrics = {
   dispatchMs: 0,
 };
 app.use((req, res, next) => {
+  res.set({
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "same-origin",
+    "X-Frame-Options": "DENY",
+    "Content-Security-Policy":
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'",
+  });
+  if (req.path.startsWith("/api/")) res.set("Cache-Control", "no-store");
   res.on("finish", () => {
     if (res.statusCode >= 400) {
       metrics.apiErrors++;
@@ -53,24 +63,32 @@ async function limit(key: string, max = 5, ms = 10000) {
     if (Number(n) > max) fail(429, "Please slow down");
   } else {
     const list = (attempts.get(key) || []).filter((t) => now - t < ms);
+    attempts.set(key, [...list, now].slice(-max));
     if (list.length >= max) fail(429, "Please slow down");
-    attempts.set(key, [...list, now]);
   }
 }
 const auth = z.object({
   email: z.string().trim().email().max(254).toLowerCase(),
   password: z.string().min(8).max(128),
-  name: z.string().trim().min(2).max(32).optional(),
+  name: z
+    .string()
+    .trim()
+    .min(2)
+    .max(32)
+    .regex(/^[^<>\p{Cc}\p{Cf}]+$/u)
+    .optional(),
 });
 app.post("/api/auth/:action", async (req, res) => {
-  await limit("auth" + req.ip, 12, 60000);
+  await limit("auth:" + req.ip, 90, 60000);
   const { email, password, name } = auth.parse(req.body);
+  const identifier = createHash("sha256").update(email).digest("hex");
+  await limit("auth:" + req.ip + ":" + identifier, 12, 60000);
   let user;
   if (req.params.action === "signup") {
     [user] = await q(
       "insert into users(email,name,password) values($1,$2,$3) returning *",
       email,
-      name || email.split("@")[0],
+      name || "Fan " + randomUUID().slice(0, 6),
       await argon.hash(password, { type: argon.argon2id }),
     );
   } else if (req.params.action === "login") {
@@ -96,12 +114,12 @@ const match = async () => {
   };
 };
 const since = (value: unknown) =>
-  z.coerce
-    .number()
-    .int()
-    .min(0)
-    .max(2147483647)
-    .parse(value ?? 0);
+  z
+    .string()
+    .regex(/^\d+$/)
+    .transform(Number)
+    .pipe(z.number().int().min(0).max(2147483647))
+    .parse(value ?? "0");
 const balls = (n: number) =>
   q("select data,ai from balls where seq>$1 order by seq limit 300", n).then(
     (rows) =>
@@ -175,24 +193,34 @@ app.get(path + "/chat", async (_, res) =>
   ),
 );
 app.post(path + "/ask", async (req, res) => {
-  await limit("ask" + req.ip);
+  await limit("ask" + req.ip, 30);
   const question = z.string().trim().min(2).max(240).parse(req.body?.question);
   const { answer } = await ask(question);
   res.json({ answer });
 });
 app.post(path + "/:op", async (req, res) => {
-  let user: any;
+  let claims: jwt.JwtPayload;
   try {
-    user = jwt.verify(
-      req.headers.authorization?.replace(/^Bearer /, "") || "",
-      secret,
-    );
+    const token = /^Bearer +([^\s]+)$/i.exec(
+      req.headers.authorization ?? "",
+    )?.[1];
+    if (!token) throw Error("Missing token");
+    const decoded = jwt.verify(token, secret, { algorithms: ["HS256"] });
+    if (typeof decoded === "string" || !Number.isSafeInteger(decoded.id))
+      throw Error("Invalid user");
+    claims = decoded;
   } catch {
     fail(401, "Sign in to continue");
   }
+  const [user] = await q(
+    "select id,name,role from users where id=$1",
+    claims.id,
+  );
+  if (!user) fail(401, "Sign in to continue");
   const op = req.params.op;
   if (op === "simulate") {
-    if (user.role !== "admin") fail(403, "Admin access required");
+    if (user.role !== "admin" || claims.role !== "admin")
+      fail(403, "Admin access required");
     await tick(
       z.enum(["pause", "resume", "step"]).parse(req.body?.action ?? "step"),
     );
@@ -229,7 +257,13 @@ app.post(path + "/:op", async (req, res) => {
   }
   if (op !== "chat") fail(404, "Unknown action");
   await limit("chat" + user.id);
-  const message = z.string().trim().min(1).max(240).parse(req.body?.text);
+  const message = z
+    .string()
+    .trim()
+    .min(1)
+    .max(240)
+    .regex(/^[^\p{Cc}]+$/u)
+    .parse(req.body?.text);
   if (/https?:|www\.|\b(spam|idiot|fuck|shit|kill|hate)\b/i.test(message))
     fail(422, "Message blocked");
   if (env.DATABASE_URL && !env.GEMINI_API_KEY)
@@ -260,7 +294,8 @@ app.use(((e: any, req, res, next) => {
   if (res.headersSent) return next(e);
   const status =
     e.code === "23505" ? 409 : e instanceof z.ZodError ? 400 : e.status || 500;
-  if (status >= 500) console.error(e);
+  if (status >= 500)
+    console.error(JSON.stringify({ status, code: e.code || e.name }));
   res.status(status).json({
     error:
       e.code === "23505"
@@ -277,23 +312,31 @@ app.use(((e: any, req, res, next) => {
 const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 });
 const cursors = new Map<WebSocket, number>();
 let high = 0;
-function send(ws: WebSocket, event: any) {
+function send(ws: WebSocket, payload: string) {
   if (ws.bufferedAmount > 2000000) return ws.terminate();
-  if (ws.readyState === 1) ws.send(JSON.stringify(event));
+  if (ws.readyState === WebSocket.OPEN) ws.send(payload);
 }
 const busy = new Set<WebSocket>();
 async function recover(ws: WebSocket) {
-  if (busy.has(ws)) return;
+  if (busy.has(ws) || !cursors.has(ws) || cursors.get(ws)! >= high) return;
   busy.add(ws);
   metrics.replays++;
   try {
     while (cursors.has(ws) && cursors.get(ws)! < high) {
+      // A long history can span many MB. Wait for the peer instead of
+      // repeatedly disconnecting it at the live feed's buffer limit.
+      if (ws.bufferedAmount > 512 * 1024) {
+        await delay(25);
+        continue;
+      }
       const rows = await balls(cursors.get(ws)!);
       if (!rows.length) break;
       for (const b of rows) {
-        if (!cursors.has(ws)) return;
+        if (!cursors.has(ws) || ws.readyState !== WebSocket.OPEN) return;
+        if (b.seq !== cursors.get(ws)! + 1)
+          throw Error("Non-contiguous history");
         metrics.recovered++;
-        send(ws, b);
+        send(ws, JSON.stringify(b));
         cursors.set(ws, b.seq);
       }
     }
@@ -309,15 +352,27 @@ function broadcast(e: any) {
     metrics.dispatchMs = e.gatewayAt - e.recordedAt;
   }
   if (e.type === "ball") high = Math.max(high, e.seq);
+  const payload = JSON.stringify(e);
   for (const [ws, n] of cursors) {
-    if (e.type !== "ball") send(ws, e);
+    if (e.type !== "ball") send(ws, payload);
     else if (!busy.has(ws) && n + 1 === e.seq) {
-      send(ws, e);
+      send(ws, payload);
       cursors.set(ws, e.seq);
     } else if (n < e.seq) void recover(ws);
   }
 }
 if (env.NODE_ENV !== "test") {
+  const pinged = new Set<WebSocket>();
+  setInterval(() => {
+    for (const ws of wss.clients) {
+      if (pinged.has(ws)) {
+        ws.terminate();
+        continue;
+      }
+      pinged.add(ws);
+      ws.ping();
+    }
+  }, 30000).unref();
   const server = app.listen(
     Number(env.PORT || 3010),
     env.HOST || "127.0.0.1",
@@ -331,7 +386,11 @@ if (env.NODE_ENV !== "test") {
         throw Error();
       wss.handleUpgrade(req, socket, head, (ws) => {
         ws.on("error", () => ws.terminate());
-        ws.on("close", () => cursors.delete(ws));
+        ws.on("pong", () => pinged.delete(ws));
+        ws.on("close", () => {
+          pinged.delete(ws);
+          cursors.delete(ws);
+        });
         cursors.set(ws, n);
         void recover(ws);
       });

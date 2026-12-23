@@ -26,7 +26,7 @@ This is a local Docker pilot. Open http://127.0.0.1:3020 for the primary gateway
 - node verify.mjs exercises two gateways. It creates a QA account, a real test prediction when open, and a chat message. It uses provider calls. Do not run on production data.
 - node verify.mjs --load opens 1,000 WebSockets split across both gateways. A measured run delivered 6,000 live samples with zero observed ordering or score discrepancies. P99 was 85 ms at the gateway and 153 ms at the client, measured from inside the scoring transaction before commit. The final repeat measured 112 ms and 303 ms respectively with another 6,000 samples and zero observed errors. These are short local checks. It does not establish an uptime guarantee.
 - k6 run load.js uses 50 virtual users for one minute. The Docker run passed 400 checks across 200 sessions and 27,150 ordered ball messages.
-- node recovery.mjs restarts a gateway, adds a second worker temporarily, checks one lock holder, then restarts the worker. Use only in an isolated pilot. Replay across ten missed deliveries and into live events passed. A parallel chat request disconnected during restart and passed on rerun. HTTP writes do not automatically fail over.
+- node recovery.mjs restarts a gateway, adds a second worker temporarily, checks one lock holder, then restarts the worker. Use only in an isolated pilot. Replay across ten missed deliveries and into live events passed. In a prior run a parallel chat request disconnected during restart and passed on rerun. HTTP writes do not automatically fail over.
 - node audit-history.mjs rebuilds the current Docker match from the beginning. All 147 deliveries at the time of verification matched, including the transition to innings two. The first summary contained three highlights. Run separately from restart tests.
 - backup.ps1 creates a PostgreSQL custom archive under the Windows local application data directory, verifies it in a separate database and drops only that temporary database. The first restore contained 68 deliveries. Protect archives as private account data.
 
@@ -34,7 +34,7 @@ This is a local Docker pilot. Open http://127.0.0.1:3020 for the primary gateway
 
 1. Select a private repository and hosting target. Run CI on the intended branch and configure a protected deployment environment, image registry, staging promotion and rollback.
 2. Terminate HTTPS and WSS at a health-aware proxy. Configure trusted client addresses and gateway connection limits. Test access-token lifecycle, account recovery and user input handling.
-3. Configure least-privilege database credentials, scheduled encrypted backups and a restore drill. Preserve the Docker volume during upgrades. Monitor simulator heartbeat, queue age, Redis connectivity, database latency and provider consumption.
+3. Verify runtime database grants, scheduled encrypted backups and a restore drill. Preserve the Docker volume during upgrades. Monitor simulator heartbeat, queue age, Redis connectivity, database latency and provider consumption.
 4. Repeat load tests with realistic account activity, slow subscribers, lost notifications, database interruptions, moderation failures and prolonged soak. Measure the roadmap's 99.9% availability target over an agreed period.
 5. Verify accessibility with real assistive technology. Review AI safety, factual accuracy and privacy. Confirm supported match rules and label the feed as simulated.
 

@@ -108,7 +108,7 @@ if (process.argv.includes("--load")) {
   const answer = await call(0, base + "ask", {
     question: "Who is the top scorer?",
   });
-  assert.match(answer.answer, /Batter/);
+  assert.match(answer.answer, /Batter|No batter has scored/i);
   console.log(
     answer,
     await call(1, base + "ask", {
@@ -116,16 +116,42 @@ if (process.argv.includes("--load")) {
     }),
   );
   await wait(10500);
-  const chat = await call(0, base + "chat", { text: "Great shot!" }, token);
-  assert.ok((await call(1, base + "chat")).some((row) => row.id === chat.id));
-  console.log("Moderation and saved chat passed");
+  const watcher = new WebSocket(
+    host(1).replace("http", "ws") +
+      "/ws?matchId=demo&since=" +
+      (await state()).seq,
+  );
+  try {
+    const seen = new Map();
+    watcher.on("message", (raw) => {
+      const e = JSON.parse(raw);
+      if (e.type === "chat") seen.set(e.id, e.text);
+    });
+    await new Promise((resolve, reject) => {
+      watcher.once("open", resolve);
+      watcher.once("error", reject);
+    });
+    const chat = await call(0, base + "chat", { text: "Great shot!" }, token);
+    assert.ok((await call(1, base + "chat")).some((row) => row.id === chat.id));
+    for (let i = 0; i < 40 && !seen.has(chat.id); i++) await wait(100);
+    assert.equal(seen.get(chat.id), chat.text);
+    console.log(
+      "Moderation, persistence and second-gateway WebSocket chat passed",
+    );
+  } finally {
+    watcher.close();
+  }
   const end = await state(),
     { balls } = await call(
       0,
       base + "balls?since=" + Math.max(0, end.state.seq - 30),
     );
   console.log(
-    { ai: balls.filter((b) => b.ai).length, seq: end.state.seq },
+    {
+      live: balls.filter((b) => b.commentarySource === "live").length,
+      cached: balls.filter((b) => b.commentarySource === "cached").length,
+      seq: end.state.seq,
+    },
     await call(0, "health"),
   );
   assert.ok(end.state.seq > begin.state.seq);

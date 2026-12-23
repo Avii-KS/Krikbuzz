@@ -1,5 +1,13 @@
 x-app: &app
-  build: .
+  image: krikbuzz-local:${KRIKBUZZ_TAG:-candidate}
+  init: true
+  read_only: true
+  tmpfs: ["/tmp:rw,noexec,nosuid,size=64m"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: local
+    options: { max-size: "10m", max-file: "3" }
   restart: unless-stopped
   healthcheck:
     test:
@@ -12,8 +20,11 @@ x-app: &app
     interval: 15s
     timeout: 5s
   environment: &env
+    NODE_ENV: production
+    GEMINI_DAILY_LIMIT: ${GEMINI_DAILY_LIMIT:-200}
     HOST: 0.0.0.0
-    DATABASE_URL: postgres://krik:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db/krik
+    DATABASE_URL: postgres://krik_runtime:${APP_DB_PASSWORD:?run node setup-env.mjs}@db/krik
+    SCHEMA_READY: "1"
     REDIS_URL: redis://cache:6379
     JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
     GEMINI_API_KEY: ${GEMINI_API_KEY:-}
@@ -21,12 +32,29 @@ x-app: &app
     GEMINI_FALLBACK_MODEL: ${GEMINI_FALLBACK_MODEL:-gemini-flash-lite-latest}
     GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.1-flash-lite}
   depends_on:
+    migrate:
+      condition: service_completed_successfully
     db:
       condition: service_healthy
     cache:
       condition: service_healthy
 services:
+  migrate:
+    image: krikbuzz-local:${KRIKBUZZ_TAG:-candidate}
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=64m"]
+    command: ["node", "--import", "tsx", "provision.ts"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://krik:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db/krik
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?run node setup-env.mjs}
   api:
+    build: .
     <<: *app
     ports: ["127.0.0.1:3020:3010"]
   api2:
@@ -36,9 +64,10 @@ services:
     <<: *app
     environment:
       <<: *env
+      JWT_SECRET: ""
       COMMENTARY_LIMIT: ${COMMENTARY_LIMIT:-40}
       WORKER: "1"
-    command: ["npm", "run", "worker"]
+    command: ["node", "--import", "tsx", "worker.ts"]
     healthcheck:
       test:
         [
@@ -50,6 +79,7 @@ services:
       interval: 15s
       timeout: 5s
   db:
+    restart: unless-stopped
     image: postgres:17
     environment:
       POSTGRES_USER: krik
@@ -60,9 +90,13 @@ services:
       interval: 3s
       retries: 20
   cache:
+    restart: unless-stopped
     image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
+    volumes: ["redis-data:/data"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 3s
 volumes:
   scores:
+  redis-data:

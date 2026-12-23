@@ -9,3 +9,5 @@ data-live
 
 .env.*
 *.dump
+
+release-artifacts
