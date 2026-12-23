@@ -23,6 +23,16 @@ function remember(state: State) {
     localStorage.lastMatch = JSON.stringify({ state });
   } catch {}
 }
+function savedFeed() {
+  try {
+    const feed = JSON.parse(localStorage.lastFeed || "[]");
+    return Array.isArray(feed)
+      ? feed.filter((ball) => Number.isInteger(ball?.seq)).slice(0, 80)
+      : [];
+  } catch {
+    return [];
+  }
+}
 const client = new QueryClient(),
   path = location.pathname,
   base = "/api/matches/demo/",
@@ -71,7 +81,27 @@ async function api(url: string, data?: any) {
   }
   return body;
 }
-const useLive = create(() => ({ feed: [] as any[], online: false }));
+const useLive = create(() => ({ feed: savedFeed() as any[], online: false }));
+function addBalls(balls: any[]) {
+  useLive.setState((state) => {
+    const bySeq = new Map(state.feed.map((ball) => [ball.seq, ball]));
+    for (const ball of balls) {
+      const old = bySeq.get(ball.seq);
+      bySeq.set(ball.seq, {
+        ...old,
+        ...ball,
+        ...(old?.ai && !ball.ai ? { ai: old.ai } : {}),
+      });
+    }
+    const feed = [...bySeq.values()]
+      .sort((a, b) => b.seq - a.seq)
+      .slice(0, 80);
+    try {
+      localStorage.lastFeed = JSON.stringify(feed);
+    } catch {}
+    return { feed };
+  });
+}
 window.addEventListener("storage", (e) => {
   if (e.key === "user" || e.key === null) location.reload();
 });
@@ -85,6 +115,9 @@ function connect() {
       if (!cursor) {
         const [m] = await api("/api/matches");
         cursor = Math.max(0, m.state.seq - 50);
+        void api(`/api/matches/demo/balls?since=${cursor}`)
+          .then((result) => addBalls(result.balls || []))
+          .catch(() => {});
       }
       const wsOrigin = import.meta.env.VITE_WS_URL ||
         (apiOrigin ? apiOrigin.replace(/^http/, "ws") :
@@ -139,13 +172,13 @@ function connect() {
                 ),
               )
               .catch(() => {});
-          set((s) => ({ feed: [e, ...s.feed].slice(0, 80) }));
+          addBalls([e]);
         } else if (e.type === "commentary")
-          set((s) => ({
-            feed: s.feed.map((b) =>
+          addBalls(
+            useLive.getState().feed.map((b) =>
               b.seq === e.seq ? { ...b, ai: e.text } : b,
             ),
-          }));
+          );
         else if (e.type === "match_reset")
           client.invalidateQueries({ queryKey: ["match"] });
         else if (e.type === "innings_summary")
