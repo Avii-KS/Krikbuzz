@@ -16,6 +16,7 @@ if (env.DATABASE_URL && (!env.JWT_SECRET || secret.length < 32))
   throw Error("Set JWT_SECRET");
 export const app = express();
 app.disable("x-powered-by");
+const corsOrigins = new Set((env.CORS_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean));
 const metrics = {
   apiErrors: 0,
   unauthorized: 0,
@@ -29,8 +30,18 @@ app.use((req, res, next) => {
     "Referrer-Policy": "same-origin",
     "X-Frame-Options": "DENY",
     "Content-Security-Policy":
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'",
+      `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${env.CORS_ORIGINS ? env.CORS_ORIGINS.split(",").map((origin) => origin.trim()).filter(Boolean).join(" ") : ""} ws: wss:; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'`,
   });
+  const origin = req.headers.origin;
+  if (origin && corsOrigins.has(origin)) {
+    res.set({
+      "Access-Control-Allow-Origin": origin,
+      Vary: "Origin",
+      "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+      "Access-Control-Allow-Headers": "Authorization,Content-Type",
+    });
+    if (req.method === "OPTIONS") return res.sendStatus(204);
+  }
   if (req.path.startsWith("/api/")) res.set("Cache-Control", "no-store");
   res.on("finish", () => {
     if (res.statusCode >= 400) {
@@ -380,6 +391,8 @@ if (env.NODE_ENV !== "test") {
   );
   server.on("upgrade", (req, socket, head) => {
     try {
+      const origin = req.headers.origin;
+      if (origin && corsOrigins.size && !corsOrigins.has(origin)) throw Error();
       const url = new URL(req.url!, "http://localhost");
       const n = since(url.searchParams.get("since"));
       if (url.pathname !== "/ws" || url.searchParams.get("matchId") !== "demo")

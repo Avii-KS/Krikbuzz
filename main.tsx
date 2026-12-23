@@ -26,6 +26,7 @@ function remember(state: State) {
 const client = new QueryClient(),
   path = location.pathname,
   base = "/api/matches/demo/",
+  apiOrigin = (import.meta.env.VITE_API_URL || "").replace(/\/$/, ""),
   user = readSession();
 
 function readSession() {
@@ -45,7 +46,7 @@ function loginFromFans() {
   sessionStorage.returnTab = "Fans";
 }
 async function api(url: string, data?: any) {
-  const r = await fetch(url.startsWith("/") ? url : base + url, {
+  const r = await fetch(apiOrigin + (url.startsWith("/") ? url : base + url), {
     method: data ? "POST" : "GET",
     headers: {
       "Content-Type": "application/json",
@@ -85,10 +86,11 @@ function connect() {
         const [m] = await api("/api/matches");
         cursor = Math.max(0, m.state.seq - 50);
       }
+      const wsOrigin = import.meta.env.VITE_WS_URL ||
+        (apiOrigin ? apiOrigin.replace(/^http/, "ws") :
+          (location.protocol === "https:" ? "wss" : "ws") + "//" + location.host);
       ws = new WebSocket(
-        (location.protocol === "https:" ? "wss" : "ws") +
-          "://" +
-          location.host +
+        wsOrigin.replace(/\/$/, "") +
           "/ws?matchId=demo&since=" +
           cursor,
       );

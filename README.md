@@ -6,6 +6,10 @@
 
 <p align="center"><strong>A real-time cricket match centre for the second screen.</strong></p>
 
+## Hosted deployment
+
+Follow [DEPLOYMENT.md](./DEPLOYMENT.md) to deploy the frontend to Vercel and the API, simulator worker, PostgreSQL, and Redis compatible cache to Render.
+
 <p align="center">
   Live T20 scoring · AI commentary and Q&amp;A · Fan predictions · Interactive replays
 </p>
