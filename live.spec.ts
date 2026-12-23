@@ -48,6 +48,9 @@ test("saved scorecard survives an offline reload", async ({
     (process.env.TEST_URL || "http://127.0.0.1:3010") + "/match/demo",
   );
   await expect(page.locator(".delivery").first()).toBeVisible();
+  // Deliveries can now hydrate from REST before the WebSocket finishes opening.
+  // Establish the live connection before taking the browser offline.
+  await expect(page.locator(".live")).toContainText("LIVE", { timeout: 15000 });
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });
@@ -57,6 +60,7 @@ test("saved scorecard survives an offline reload", async ({
   await page.getByText("Scorecard", { exact: true }).click();
   await expect(page.getByText("Bowling", { exact: false })).toBeVisible();
   await context.setOffline(false);
+  await page.waitForFunction(() => navigator.onLine);
   await expect(page.locator(".live")).toContainText("LIVE", { timeout: 15000 });
 });
 
