@@ -26,7 +26,7 @@ Follow [DEPLOYMENT.md](./DEPLOYMENT.md) for deployment setup and configuration.
 <p align="center">
   <a href="http://localhost:3020/match/demo"><strong>Open local demo</strong></a> &nbsp;·&nbsp;
   <a href="#quickstart">Quickstart</a> &nbsp;·&nbsp;
-  <a href="#system-architecture">Architecture</a> &nbsp;·&nbsp;
+  <a href="ARCHITECTURE.md">Architecture</a> &nbsp;·&nbsp;
   <a href="#tested-performance">Test results</a> &nbsp;·&nbsp;
   <a href="EVALUATION.md">Evaluation guide</a>
 </p>
@@ -94,7 +94,9 @@ An interactive what-if simulator built into the Replay Studio. Fans can revisit 
 
 ## System architecture
 
-The application runs as a modular TypeScript system with two independent API/WebSocket instances and a separate simulation worker. PostgreSQL holds authoritative state and durable events. Redis provides fast live distribution and shared rate-limit counters.
+The distributed Docker pilot runs as a modular TypeScript system with two independent API/WebSocket instances and a separate simulation worker. PostgreSQL holds authoritative state and durable events. Redis provides fast live distribution and shared rate-limit counters. The hosted showcase runs the API, WebSocket hub and simulator together on Render, with the frontend served by Vercel.
+
+The [detailed architecture guide](ARCHITECTURE.md) explains both the publicly hosted showcase and the distributed Docker pilot, including scoring transactions, reconnect recovery, the database model, AI guardrails, security, and the scaling roadmap.
 
 ```mermaid
 flowchart LR
@@ -265,6 +267,8 @@ See the complete [release review](RELEASE-REVIEW.md) for the QA findings, result
 
 Run from the repository root.
 
+See [`.env.example`](.env.example) for the environment template. If you do not already have a `.env`, copy the template first (`cp .env.example .env` on Bash or `Copy-Item .env.example .env` in PowerShell). The setup script generates the local database passwords and signing secret, so leave the generated secret entries commented out in the template.
+
 ```bash
 node setup-env.mjs
 docker compose build api
@@ -309,6 +313,18 @@ docker compose run --rm --no-deps migrate node --import tsx admin.ts fan@example
 ```
 
 Use `/admin` to pause, resume or step the simulation. Pause before stepping manually.
+
+### Reviewer test login
+
+The match, leaderboard, and Ask the Match are available without signing in. To evaluate predictions and fan chat, open the [public sign-up page](https://krikbuzz-mu.vercel.app/signup) or `/signup` on the local instance and create an isolated fan account. Example test inputs (choose a unique email if already registered):
+
+| Field | Example |
+| --- | --- |
+| Display name | Challenge Reviewer |
+| Email | reviewer-001@example.org |
+| Password | `ExampleReviewer123!` |
+
+These are sample registration inputs. After creating the account, use the same email and password to sign in. Each reviewer can register a separate account to avoid the one-prediction-per-over constraint on a shared login. For admin-only testing, use the local promotion procedure above to create an administrator from your own test account.
 
 #### Stop or inspect the pilot
 
@@ -414,9 +430,18 @@ Some integration tests create synthetic accounts and picks, and recovery tests d
 
 **Bonus experiences** include the offline PWA scorecard, voice-enabled Ask on supported browsers, opt-in wicket notifications while the page is connected, animated stadium replays and Fork the Over.
 
+### AI usage disclosure
+
+| AI system | Use in this project | Verification / limits |
+| --- | --- | --- |
+| Gemini (runtime) | Async ball commentary, chat moderation, question intent classification, and extractive innings highlights. | Provider calls are budgeted and validated; match scores and statistical answers are computed from stored state. |
+| OpenAI Codex (development assistance) | Assisted with implementation, code review, debugging WebSocket and offline behavior, testing, deployment configuration, and technical documentation. | Changes were reviewed against the evaluator contract, automated tests, and live demo checks. See the repository commits and [release review](RELEASE-REVIEW.md). |
+
+This records the AI-assisted work observed during development. Provider request budgets, architecture guardrails, and known limitations are described in [ARCHITECTURE.md](ARCHITECTURE.md#8-ai-architecture-and-guardrails). No credentials or private prompts are included.
+
 ### Known limits and next milestones
 
-- The application is a local Docker pilot. Hosting on HTTPS/WSS, remote load verification and CI execution on a hosted runner remain open.
+- The public showcase runs on Vercel and Render; the local Docker pilot demonstrates two gateways with Redis. The hosted CI workflow and a 50-client public delivery check passed. The free hosting tier limits continuous availability, and absolute remote delivery latency requires synchronized clocks.
 - AI requests have a daily budget of 200 attempts by default. Commentary has a lower cap of 40. Summary and Q&A classification also have sublimits to leave capacity for moderation. Provider outages or exhaustion may temporarily disable chat; cached commentary and deterministic score updates continue. Fresh inference for every ball requires appropriate capacity and spend.
 - Cricket rules cover numbered players, rotating bowlers, bowled wickets and simplified single-run extras. Combined extras, DLS, other dismissals and real feeds are outside the current simulator.
 - Voice Ask requires a compatible browser and microphone permission. Wicket notifications currently work while the app is connected. Background Web Push remains a future milestone.
@@ -427,6 +452,7 @@ Some integration tests create synthetic accounts and picks, and recovery tests d
 
 | Guide | Contents |
 | --- | --- |
+| [System architecture](ARCHITECTURE.md) | Detailed deployment, components, data model, event flows, AI, reliability and scalability |
 | [Evaluation guide](EVALUATION.md) | Exact API contracts, walkthrough questions and judging evidence |
 | [Release review](RELEASE-REVIEW.md) | QA results, architectural review, DevOps checks and release gates |
 | [Roadmap audit](ROADMAP.md) | Eight-sprint scope, implementation and remaining work |

@@ -8,6 +8,7 @@ test-results
 data-live
 
 .env.*
+!.env.example
 *.dump
 
 release-artifacts
