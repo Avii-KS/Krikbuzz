@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="690" height="36" viewBox="0 0 690 36" role="img" aria-labelledby="title">
+  <title id="title">React and TypeScript, Node.js 24, PostgreSQL 17, Redis 7, Docker Compose</title>
+  <g font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="600" text-anchor="middle" fill="#e7f0fa" stroke-width="1">
+    <rect x="1" y="1" width="161" height="34" rx="8" fill="#142235" stroke="#405a70"/>
+    <circle cx="16" cy="18" r="4" fill="#5cdbcf"/>
+    <text x="87" y="22">React · TypeScript</text>
+    <rect x="170" y="1" width="104" height="34" rx="8" fill="#142235" stroke="#405a70"/>
+    <circle cx="184" cy="18" r="4" fill="#b8f75a"/>
+    <text x="228" y="22">Node.js 24</text>
+    <rect x="282" y="1" width="135" height="34" rx="8" fill="#142235" stroke="#405a70"/>
+    <circle cx="297" cy="18" r="4" fill="#5cdbcf"/>
+    <text x="351" y="22">PostgreSQL 17</text>
+    <rect x="425" y="1" width="97" height="34" rx="8" fill="#142235" stroke="#405a70"/>
+    <circle cx="440" cy="18" r="4" fill="#ef8776"/>
+    <text x="477" y="22">Redis 7</text>
+    <rect x="530" y="1" width="159" height="34" rx="8" fill="#142235" stroke="#405a70"/>
+    <circle cx="545" cy="18" r="4" fill="#71aaff"/>
+    <text x="616" y="22">Docker Compose</text>
+  </g>
+</svg>

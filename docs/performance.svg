@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="310" viewBox="0 0 920 310" role="img" aria-labelledby="title desc">
+  <title id="title">Final 50-client local performance test</title>
+  <desc id="desc">Maximum observed delivery delay 136 milliseconds out of a 1000 millisecond limit, and maximum ball interval 2.513 seconds out of a 3 second limit. All 350 delivery checks passed.</desc>
+  <rect width="920" height="310" rx="20" fill="#101925"/>
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <text x="36" y="39" font-size="12" font-weight="700" letter-spacing="2" fill="#b8f75a">LOCAL DOCKER • FINAL ROLLOUT</text>
+    <text x="36" y="71" font-size="23" font-weight="700" fill="#eef4ff">Measured maxima against evaluator limits</text>
+    <text x="884" y="40" text-anchor="end" font-size="14" font-weight="700" fill="#b8f75a">350 / 350 passed</text>
+    <text x="36" y="113" font-size="15" font-weight="600" fill="#eef4ff">Delivery delay</text>
+    <text x="884" y="113" text-anchor="end" font-size="14" fill="#a6b9cf">Limit: &lt; 1,000 ms</text>
+    <rect x="36" y="128" width="848" height="24" rx="8" fill="#263448"/>
+    <rect x="36" y="128" width="115.33" height="24" rx="8" fill="#5cdbcf"/>
+    <text x="163" y="145" font-size="13" font-weight="700" fill="#e5efff">136 ms</text>
+    <text x="36" y="180" font-size="15" font-weight="600" fill="#eef4ff">Time between deliveries</text>
+    <text x="884" y="180" text-anchor="end" font-size="14" fill="#a6b9cf">Limit: ≤ 3.000 s</text>
+    <rect x="36" y="195" width="848" height="24" rx="8" fill="#263448"/>
+    <rect x="36" y="195" width="710.32" height="24" rx="8" fill="#b8f75a"/>
+    <text x="731" y="212" text-anchor="end" font-size="13" font-weight="700" fill="#142015">2.513 s</text>
+    <line x1="36" y1="240" x2="884" y2="240" stroke="#36465a"/>
+    <text x="36" y="263" font-size="12" fill="#a6b9cf">0% of limit</text>
+    <text x="884" y="263" text-anchor="end" font-size="12" fill="#a6b9cf">100% of limit</text>
+    <text x="36" y="287" font-size="13" fill="#d4e1f0">50 connected clients · 7 committed balls · 0 missing or out-of-order deliveries</text>
+  </g>
+</svg>
