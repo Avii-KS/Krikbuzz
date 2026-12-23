@@ -33,6 +33,7 @@ services:
   - type: keyvalue
     name: krikbuzz-cache
     plan: 256mb
+    ipAllowList: []
     maxmemoryPolicy: noeviction
 
 databases:

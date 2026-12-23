@@ -12,6 +12,8 @@ This repository is deployed as a Vite frontend on Vercel and a Docker API plus s
 
 The app initializes its schema against the Render database on startup. Keep `DATABASE_URL` and `REDIS_URL` set on both the API and worker, and do not set `SCHEMA_READY`. The sample Blueprint uses the database connection string Render supplies. For a public production service, create a dedicated least-privilege PostgreSQL runtime role and use its URL for the API and worker after initial schema provisioning.
 
+The Key Value cache has `ipAllowList: []`, so it has no public IP allow-list entries. The API and worker connect over Render’s private network using its internal connection string.
+
 ## 2. Deploy the frontend on Vercel
 
 1. Sign in to [Vercel](https://vercel.com/dashboard) and choose **Add New → Project**.
