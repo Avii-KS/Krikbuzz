@@ -8,7 +8,12 @@
 
 ## Hosted deployment
 
-Follow [DEPLOYMENT.md](./DEPLOYMENT.md) to deploy the frontend to Vercel and the API, simulator worker, PostgreSQL, and Redis compatible cache to Render.
+| Service | Live link |
+| --- | --- |
+| Frontend (Vercel) | [krikbuzz-mu.vercel.app](https://krikbuzz-mu.vercel.app) |
+| Backend API (Render) | [krikbuzz-umvl.onrender.com](https://krikbuzz-umvl.onrender.com) · [Health check](https://krikbuzz-umvl.onrender.com/api/health) |
+
+Follow [DEPLOYMENT.md](./DEPLOYMENT.md) for deployment setup and configuration.
 
 <p align="center">
   Live T20 scoring · AI commentary and Q&amp;A · Fan predictions · Interactive replays
