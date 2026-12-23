@@ -24,7 +24,8 @@ Follow [DEPLOYMENT.md](./DEPLOYMENT.md) for deployment setup and configuration.
 </p>
 
 <p align="center">
-  <a href="http://localhost:3020/match/demo"><strong>Open local demo</strong></a> &nbsp;·&nbsp;
+  <a href="https://krikbuzz-mu.vercel.app/match/demo"><strong>Open live match</strong></a> &nbsp;·&nbsp;
+  <a href="http://localhost:3020/match/demo">Local demo</a> &nbsp;·&nbsp;
   <a href="#quickstart">Quickstart</a> &nbsp;·&nbsp;
   <a href="ARCHITECTURE.md">Architecture</a> &nbsp;·&nbsp;
   <a href="#tested-performance">Test results</a> &nbsp;·&nbsp;
