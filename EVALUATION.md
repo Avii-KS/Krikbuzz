@@ -2,6 +2,8 @@
 
 Run Docker Compose as described in README.md. Open http://127.0.0.1:3020/match/demo or http://127.0.0.1:3021/match/demo. Both gateways use the same demo match. These are local URLs. An external evaluator needs a deployed HTTPS endpoint with WebSocket upgrades enabled.
 
+For the hosted showcase, open [the live match](https://krikbuzz-mu.vercel.app/match/demo) and check [API health](https://krikbuzz-umvl.onrender.com/api/health) before running remote tests. Allow the free backend time to wake up.
+
 ## HTTP contract
 
 All bodies are JSON. For protected endpoints use Authorization with a Bearer token. Replace the match ID with demo. The current public innings ID increases across cycles. Read it from GET /api/matches before making predictions. Over numbers are one-based.
