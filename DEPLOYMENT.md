@@ -1,6 +1,6 @@
 # Deploy Krikbuzz Live
 
-This repository is deployed as a Vite frontend on Vercel and a Docker API plus simulator worker on Render. Render also runs the PostgreSQL database and Redis compatible Key Value service used by both backend processes.
+The public showcase runs a Vite frontend on Vercel and a single Docker web service on Render with an embedded simulator and PostgreSQL. The Blueprint below describes the separate API, worker, database and Redis compatible Key Value deployment for a distributed environment.
 
 ## 1. Deploy the backend on Render
 
