@@ -317,6 +317,8 @@ Use `/admin` to pause, resume or step the simulation. Pause before stepping manu
 
 ### Reviewer test login
 
+For a quick anonymous walkthrough, watch several deliveries, switch to the scorecard, and open Replay Studio. Sign in when you are ready to try predictions and fan chat.
+
 The match, leaderboard, and Ask the Match are available without signing in. To evaluate predictions and fan chat, open the [public sign-up page](https://krikbuzz-mu.vercel.app/signup) or `/signup` on the local instance and create an isolated fan account. Example test inputs (choose a unique email if already registered):
 
 | Field | Example |
